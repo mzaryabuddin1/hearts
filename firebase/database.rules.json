@@ -1,0 +1,25 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        // Any signed-in player may read a room (needed to join and to see the table).
+        ".read": "auth != null",
+        // Only the host may write the room as a whole: create it, publish state, close it.
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "seats": {
+          "$seat": {
+            // A guest may take a free seat while the room is in the lobby, and may leave their own seat.
+            ".write": "auth != null && root.child('rooms').child($code).child('hostUid').exists() && ((!data.exists() && newData.child('uid').val() === auth.uid && root.child('rooms').child($code).child('status').val() === 'lobby') || (data.child('uid').val() === auth.uid && !newData.exists()))"
+          }
+        },
+        "moves": {
+          "$move": {
+            // A guest may add a move only for the seat they sit in. The host consumes (deletes) moves.
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && root.child('rooms').child($code).child('seats').child(newData.child('seat').val()).child('uid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['uid', 'seat', 'kind', 'cards'])"
+          }
+        }
+      }
+    }
+  }
+}

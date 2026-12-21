@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Join a Hearts game</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           background: #1e6b3a; color: #fff; font-family: system-ui, sans-serif; text-align: center; }
+    main { padding: 32px; max-width: 420px; }
+    .code { font: bold 44px/1.2 ui-monospace, monospace; letter-spacing: 6px; margin: 12px 0 28px; }
+    a.button { display: inline-block; background: #fff; color: #1e6b3a; padding: 14px 28px; border-radius: 28px;
+               font-weight: bold; text-decoration: none; font-size: 18px; }
+    p { opacity: .85; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>♥ Join my Hearts game</h1>
+  <div>Room code</div>
+  <div class="code" id="code">——————</div>
+  <a class="button" id="open" href="#">Open in Hearts</a>
+  <p>If the button doesn't open the app, open Hearts, tap <b>Play with friends</b> and enter the code above.</p>
+</main>
+<script>
+  // The link looks like /join/K7QM2X; keep only characters a room code can contain.
+  const raw = (location.pathname.split('/')[2] || '').toUpperCase();
+  const code = raw.replace(/[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g, '').slice(0, 6);
+  if (code.length === 6) {
+    document.getElementById('code').textContent = code;
+    document.getElementById('open').href =
+      'intent://join/' + code + '#Intent;scheme=hearts;package=com.example.hearts;end';
+  }
+</script>
+</body>
+</html>
