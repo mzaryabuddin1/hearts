@@ -1,0 +1,62 @@
+name: Hearts
+options:
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk.git
+    exactVersion: 12.19.3
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Hearts:
+    type: application
+    platform: iOS
+    sources: [Hearts]
+    dependencies:
+      - package: Firebase
+        product: FirebaseAuth
+      - package: Firebase
+        product: FirebaseDatabase
+      - package: Firebase
+        product: FirebaseCore
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.mzaryabuddin1.hearts
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Hearts/Info.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiresFullScreen: true
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [hearts]
+  HeartsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.mzaryabuddin1.hearts.tests
+      GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Hearts
+  HeartsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.mzaryabuddin1.hearts.uitests
+      GENERATE_INFOPLIST_FILE: YES
+      TEST_TARGET_NAME: Hearts
+    dependencies:
+      - target: Hearts
+schemes:
+  Hearts:
+    build:
+      targets:
+        Hearts: all
+    test:
+      targets: [HeartsTests, HeartsUITests]
