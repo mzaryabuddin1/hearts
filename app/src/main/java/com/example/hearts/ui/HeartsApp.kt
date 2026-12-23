@@ -112,8 +112,12 @@ private fun OnlineRoute(vm: OnlineViewModel, navController: NavHostController) {
             onCodeChange = vm::setCode,
             onCreate = vm::createRoom,
             onJoin = vm::joinRoom,
+            onShowFullMenu = vm::clearInvite,
             onDismissError = vm::dismissError,
-            onBack = { navController.popBackStack() },
+            onBack = {
+                vm.clearInvite()
+                navController.popBackStack()
+            },
         )
         OnlineStage.LOBBY -> LobbyScreen(
             ui = ui,

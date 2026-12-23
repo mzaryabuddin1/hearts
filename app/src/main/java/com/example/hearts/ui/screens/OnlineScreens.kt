@@ -110,9 +110,15 @@ fun OnlineMenuScreen(
     onCodeChange: (String) -> Unit,
     onCreate: () -> Unit,
     onJoin: () -> Unit,
+    onShowFullMenu: () -> Unit,
     onDismissError: () -> Unit,
     onBack: () -> Unit,
 ) {
+    // Opened from an invite link: just join. Creating a room is one tap away.
+    if (ui.configured && ui.fromInvite && ui.codeInput.length == RoomCodes.LENGTH) {
+        InviteJoinScreen(ui, onNameChange, onJoin, onShowFullMenu, onDismissError, onBack)
+        return
+    }
     OnlineFrame(onBack) {
         Text("Play with friends", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -178,6 +184,59 @@ fun OnlineMenuScreen(
         if (ui.working) {
             Spacer(Modifier.height(20.dp))
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
+}
+
+/** Shown after tapping an invite link: the code is already filled in, so only Join is offered. */
+@Composable
+private fun InviteJoinScreen(
+    ui: OnlineUiState,
+    onNameChange: (String) -> Unit,
+    onJoin: () -> Unit,
+    onShowFullMenu: () -> Unit,
+    onDismissError: () -> Unit,
+    onBack: () -> Unit,
+) {
+    OnlineFrame(onBack) {
+        Text("You're invited!", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text("Join your friend's Hearts game.", color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.height(24.dp))
+        Text("Room code", color = Color.White.copy(alpha = 0.8f))
+        Text(
+            ui.codeInput,
+            color = Color.White,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 6.sp,
+        )
+        Spacer(Modifier.height(20.dp))
+        OutlinedTextField(
+            value = ui.name,
+            onValueChange = onNameChange,
+            label = { Text("Your name") },
+            singleLine = true,
+            colors = whiteFieldColors,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ErrorText(ui.error, onDismissError)
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = onJoin,
+            enabled = !ui.working,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = FeltGreen),
+        ) { Text("Join room", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        if (ui.working) {
+            Spacer(Modifier.height(20.dp))
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onShowFullMenu, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Create my own room instead", color = Color.White.copy(alpha = 0.85f))
         }
     }
 }

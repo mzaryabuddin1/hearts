@@ -45,6 +45,8 @@ data class OnlineUiState(
     val configured: Boolean,
     val name: String = "",
     val codeInput: String = "",
+    /** The player arrived through an invite link: show a join-only screen first. */
+    val fromInvite: Boolean = false,
     /** A network call is in progress (creating or joining a room). */
     val working: Boolean = false,
     val error: String? = null,
@@ -127,11 +129,15 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
     fun prefillCode(code: String) {
         if (_ui.value.roomCode == null) {
             setCode(code)
+            _ui.update { it.copy(fromInvite = true) }
             dismissError() // an old message (e.g. "host closed the room") no longer applies
         }
     }
 
     fun dismissError() = _ui.update { it.copy(error = null) }
+
+    /** Leave the join-only invite screen, e.g. to create a room instead. */
+    fun clearInvite() = _ui.update { it.copy(fromInvite = false) }
 
     fun createRoom() = withNetwork { repo ->
         val name = savedName()
@@ -335,6 +341,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         roomScope = scope
         _ui.update {
             it.copy(
+                fromInvite = false,
                 roomCode = code,
                 mySeat = seat,
                 isHost = isHost,
