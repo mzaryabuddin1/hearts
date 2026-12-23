@@ -1,27 +1,41 @@
 import SwiftUI
 
-struct Face: View {
-  let card: Card
-  var width: CGFloat
-  var body: some View {
-    let red = card.suit == .HEARTS || card.suit == .DIAMONDS
-    ZStack(alignment: .topLeading) {
-      RoundedRectangle(cornerRadius: 8).fill(
-        LinearGradient(colors: [.white, .ivory], startPoint: .top, endPoint: .bottom)
-      ).shadow(color: .black.opacity(0.32), radius: 3, y: 2)
-      VStack(spacing: -3) {
-        Text(card.rank.label).font(.system(size: width * 0.32, weight: .bold, design: .rounded))
-        Text(card.suit.glyph).font(.system(size: width * 0.32))
-      }.padding(4)
-      Text(card.suit.glyph).font(.system(size: width * 0.55)).offset(
-        x: width * 0.21, y: width * 0.68)
-    }.foregroundStyle(red ? Color(red: 0.79, green: 0.04, blue: 0.16) : Color.ink).frame(
-      width: width, height: width * 1.42
-    )
-    .accessibilityElement(children: .ignore).accessibilityLabel(
-      "\(card.rank.rawValue.lowercased()) of \(card.suit.rawValue.lowercased())")
+struct MoonSequence {
+  private static let pattern = "L" + "RR" + "LLL" + "RRRR"
+  private var taps = ""
+  private var last: TimeInterval = 0
+  mutating func tap(left: Bool, now: TimeInterval) -> Bool {
+    if now - last > 0.9 { taps = "" }
+    last = now
+    taps = String((taps + (left ? "L" : "R")).suffix(Self.pattern.count))
+    guard taps == Self.pattern else { return false }
+    taps = ""
+    return true
   }
 }
+
+private struct RoundTitle: View {
+  @EnvironmentObject var s: Session
+  let game: Game
+  @State private var sequence = MoonSequence()
+  var body: some View {
+    Text("Round \(game.handNumber+1)").font(.system(size: 22))
+      .frame(height: 44)
+      .overlay {
+        GeometryReader { geo in
+          Color.clear.contentShape(Rectangle()).onTapGesture { point in
+            guard let id = game.dealId, game.phase != .GAME_OVER,
+              sequence.tap(
+                left: point.x < geo.size.width / 2, now: ProcessInfo.processInfo.systemUptime)
+            else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            s.requestMoon(s.me, dealId: id)
+          }
+        }
+      }
+  }
+}
+
 struct Table: View {
   @EnvironmentObject var s: Session
   let g: Game
@@ -32,64 +46,53 @@ struct Table: View {
   var hand: [Card] { g.hands[s.me] }
   var passing: Bool { g.phase == .PASSING && g.passes[s.me] == nil }
   var trick: Trick { s.reveal ? g.lastTrick ?? g.currentTrick : g.currentTrick }
+  var myTurn: Bool { !s.reveal && !s.waiting && g.phase == .PLAYING && g.turn == s.me }
   var body: some View {
-    VStack(spacing: 8) {
-      HStack {
-        Button {
-          leave = true
-        } label: {
-          Image(systemName: "chevron.left").frame(width: 38, height: 38).background(
-            .black.opacity(0.2), in: Circle())
-        }.accessibilityLabel("Leave")
-        Spacer()
-        Text("ROUND \(g.handNumber+1)").tracking(2).font(.caption.bold())
-        Spacer()
-        if s.host { Button("New game") { setup = true }.font(.subheadline.bold()) }
-      }.padding(.horizontal, 16)
-      if g.finished && !s.reveal {
-        result
-      } else {
-        if passing {
-          passPicker
-        } else {
-          board
-          HStack {
-            Button {
-              history = true
-            } label: {
-              Image(systemName: "clock.arrow.circlepath").font(.title2)
-            }.disabled(g.lastTrick == nil).accessibilityLabel("Last trick")
-            Spacer()
-            if !s.reveal && g.turn == s.me && g.canClaim {
-              Button("👑 Claim the rest") { s.act("CLAIM") }.bold()
-            } else {
-              Text(status).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            Spacer()
-            Button {
-              react = true
-            } label: {
-              Image(systemName: "face.smiling").font(.title2)
-            }.accessibilityLabel("React")
-          }.padding(.horizontal, 18).frame(height: 38)
+    VStack(spacing: 0) {
+      HStack(spacing: 16) {
+        Button("‹ Back") { leave = true }.font(.system(size: 16, weight: .semibold))
+          .frame(height: 44).accessibilityLabel("Leave")
+        RoundTitle(game: g).id(g.dealId)
+        Spacer(minLength: 0)
+        if s.host {
+          Button("New game") { setup = true }.font(.system(size: 14, weight: .semibold)).frame(
+            height: 44)
         }
-        rack
-      }
-    }.padding(.bottom, 6).frame(maxWidth: 680)
-      .sheet(isPresented: $react) {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5)) {
-          ForEach(reactions, id: \.self) { e in
-            Button(e) {
-              s.react(s.me, e)
-              react = false
-            }.font(.title).padding(4)
+      }.buttonStyle(.plain).padding(.horizontal, 16).frame(maxWidth: 680).frame(height: 60)
+        .frame(maxWidth: .infinity).background(Color(rgb: 0x0E3B20), ignoresSafeAreaEdges: .top)
+      if g.finished && !s.reveal {
+        result.frame(maxWidth: 680)
+      } else {
+        VStack(spacing: 0) {
+          if passing {
+            passPicker
+          } else {
+            board
+            playerRow
           }
-        }.padding().presentationDetents([.height(320)])
+          HandFan(game: g, passing: passing).id(g.dealId)
+        }.frame(maxWidth: 680).padding(.bottom, 10)
+      }
+    }.foregroundStyle(.white)
+      .background {
+        GeometryReader { geo in
+          RadialGradient(
+            colors: [Color(rgb: 0x2E8B57), Color(rgb: 0x1E6B3A), Color(rgb: 0x104226)],
+            center: .center, startRadius: 0, endRadius: max(geo.size.height, geo.size.width) * 0.62)
+        }.ignoresSafeArea()
+      }
+      .sheet(isPresented: $react) {
+        ReactionTray().presentationDetents([.height(390), .large]).presentationDragIndicator(
+          .visible)
       }
       .sheet(isPresented: $history) {
         if let last = g.lastTrick {
           VStack(spacing: 14) {
-            Text("Last trick").font(.title.bold())
+            HStack {
+              Text("Last trick").font(.title.bold())
+              Spacer()
+              Button("Done") { history = false }.font(.headline).frame(height: 44)
+            }.padding(.horizontal, 35)
             ForEach(last.plays, id: \.player) { p in
               HStack {
                 Text(s.name(p.player))
@@ -111,18 +114,32 @@ struct Table: View {
     if let q = s.queued { return "\(q.rank.label)\(q.suit.glyph) queued · Tap to cancel" }
     if g.turn == s.me {
       return g.tricksPlayed == 0 && trick.plays.isEmpty
-        ? "Lead the \(Card.deck(g.n)[0].rank.label)♣︎" : "Your turn"
+        ? "Your lead: play the \(Card.deck(g.n)[0].rank.label)♣︎"
+        : (g.tricksPlayed == 0 && !g.received[s.me].isEmpty
+          ? "Your turn · teal = received" : "Your turn")
     }
-    return "\(s.name(g.turn)) to play"
+    return ""
   }
   var passPicker: some View {
-    VStack(spacing: 15) {
+    let right = g.passDirection == .RIGHT
+    let across = g.passDirection == .ACROSS
+    let arrow = right ? "→" : across ? "↑" : "←"
+    let target = (s.me + (right ? g.n - 1 : across ? g.n / 2 : 1)) % g.n
+    let cards = hand.filter(s.selected.contains)
+    let ready = cards.count == 3 && !s.waiting
+    return VStack(spacing: 5) {
+      Text("Pass 3 cards \(g.passDirection.rawValue.lowercased())")
+      Text(right ? "to \(s.name(target)) →" : "\(arrow) to \(s.name(target))")
+        .foregroundStyle(Color.turnGold).lineLimit(1).minimumScaleFactor(0.65)
+      Text("Tip: get rid of the Q♠︎, high spades and high hearts.")
+        .font(.system(size: 13)).opacity(0.8)
+      Text(
+        "Scores: "
+          + g.scores.indices.map { "\(s.name($0)) \(g.scores[$0])" }.joined(separator: "  ·  ")
+      )
+      .font(.system(size: 12)).opacity(0.7).padding(.top, 5)
       Spacer()
-      Text("Pass \(g.passDirection.rawValue.lowercased())").font(
-        .system(size: 36, weight: .bold, design: .serif))
-      Text("Select three cards from your hand").font(.subheadline).opacity(0.78)
-      HStack(spacing: 12) {
-        let cards = hand.filter(s.selected.contains)
+      HStack(spacing: 14) {
         ForEach(0..<3, id: \.self) { i in
           if i < cards.count {
             Button {
@@ -130,107 +147,134 @@ struct Table: View {
             } label: {
               Face(card: cards[i], width: 66)
             }
+            .buttonStyle(.plain).transition(.scale)
           } else {
             RoundedRectangle(cornerRadius: 9).strokeBorder(
-              Color.gold.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5])
-            ).frame(width: 66, height: 94).overlay(
-              Text("\(i+1)").font(.title2.bold()).opacity(0.55))
+              Color.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5])
+            ).frame(width: 66, height: 94).overlay(Text("\(i+1)").opacity(0.55))
           }
         }
-      }
-      Button("Pass cards · \(s.selected.count)/3") { s.act("PASS", Array(s.selected)) }.buttonStyle(
-        ActionStyle()
-      ).frame(maxWidth: 280).disabled(s.selected.count != 3 || s.waiting).opacity(
-        s.selected.count == 3 ? 1 : 0.45)
+      }.animation(.easeOut(duration: 0.18), value: cards)
       Spacer()
-    }
+      Button {
+        s.act("PASS", cards)
+      } label: {
+        Text(
+          s.waiting ? "Passing…" : ready ? "Pass cards \(arrow)" : "Select \(3-cards.count) more"
+        )
+        .font(.system(size: 16, weight: .bold)).foregroundStyle(
+          ready ? .black : .white.opacity(0.75)
+        )
+        .frame(maxWidth: .infinity).frame(height: 50)
+        .background(ready ? Color.turnGold : .black.opacity(0.25), in: Capsule())
+      }.buttonStyle(TableButtonStyle()).disabled(!ready).padding(.horizontal, 24)
+        .accessibilityIdentifier("pass-cards")
+    }.font(.system(size: 22, weight: .bold)).multilineTextAlignment(.center)
+      .padding(.horizontal, 8).padding(.top, 20)
   }
+
+  var playerRow: some View {
+    HStack(spacing: 8) {
+      PlayerSeat(game: g, index: s.me, compact: false)
+        .overlay {
+          if let e = s.emoji[s.me] {
+            ReactionBadge(code: e).id(s.reactionIDs[s.me]).offset(y: -62).allowsHitTesting(false)
+          }
+        }
+      Group {
+        if myTurn && g.canClaim {
+          Button("👑 Claim the rest") { s.act("CLAIM") }.buttonStyle(.plain)
+        } else {
+          Text(status)
+        }
+      }.font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.65)
+        .padding(.horizontal, 18).frame(height: 36)
+        .foregroundStyle(myTurn ? .black : .white)
+        .background {
+          if myTurn { TurnHighlight() } else { Capsule().fill(.black.opacity(0.36)) }
+        }
+        .opacity(myTurn || !status.isEmpty ? 1 : 0).frame(maxWidth: .infinity)
+    }.padding(.horizontal, 12).frame(height: 88)
+  }
+
+  // Relative seat zero is always at the bottom, even for a room guest.
+  func angle(_ k: Int) -> CGFloat {
+    if k == 0 { return .pi * 1.5 }
+    if g.n == 3 { return k == 1 ? .pi * 5 / 6 : .pi / 6 }
+    return .pi - CGFloat(k - 1) * .pi / CGFloat(g.n - 2)
+  }
+
+  func seat(_ k: Int, size: CGSize, compact: Bool) -> CGPoint {
+    let w = size.width
+    let h = size.height
+    let top: CGFloat = compact ? 58 : 66
+    let inset: CGFloat = compact ? 40 : 50
+    if g.n == 6 && (k == 2 || k == 4) {
+      return CGPoint(x: k == 2 ? w * 0.24 : w * 0.76, y: top + min(30, h * 0.06))
+    }
+    let middle = max(top + (compact ? 102 : 124), h * 0.55)
+    return CGPoint(
+      x: w / 2 + (w / 2 - inset) * cos(angle(k)),
+      y: middle - (middle - top) * sin(angle(k)))
+  }
+
   var board: some View {
     GeometryReader { geo in
       let w = geo.size.width
       let h = geo.size.height
+      let compact = g.n > 4 || h < 355 || w < 360
+      let center = CGPoint(x: w / 2, y: h * 0.55)
+      let rx = min(compact ? 58.0 : 66.0, w * 0.17)
+      let ry = min(compact ? 56.0 : 62.0, h * 0.15)
+      let cardWidth = min(compact ? 50.0 : 56.0, h * 0.135)
       ZStack {
-        Ellipse().fill(.black.opacity(0.09)).overlay(
-          Ellipse().stroke(.white.opacity(0.15), lineWidth: 2)
-        ).padding(.horizontal, 36).padding(.vertical, 30)
-        VStack(spacing: 4) {
-          Image(systemName: g.heartsBroken ? "heart.fill" : "heart").foregroundStyle(
-            g.heartsBroken ? Color.pink : Color.ivory.opacity(0.45))
-          Text(g.heartsBroken ? "Broken" : "Trick \(g.tricksPlayed+1)").font(.caption2.bold())
-          if s.room != nil && !s.reveal && g.phase == .PLAYING && s.order[g.turn] >= 0 {
-            Text(s.deadline, style: .timer).font(.caption.monospacedDigit())
-          }
-        }.position(x: w / 2, y: h / 2)
-        ForEach(0..<g.n, id: \.self) { k in
+        Button {
+          history = true
+        } label: {
+          Ellipse().fill(.white.opacity(0.04))
+            .overlay { Ellipse().stroke(Color.turnGold.opacity(0.18), lineWidth: 2) }
+            .frame(width: w * 0.78, height: min(h * 0.62, w * 0.702)).contentShape(Ellipse())
+        }.buttonStyle(.plain).disabled(g.lastTrick == nil).accessibilityLabel("Last trick")
+          .position(center)
+        ForEach(1..<g.n, id: \.self) { k in
           let i = (k + s.me) % g.n
-          let angle = Double(k) * 2 * Double.pi / Double(g.n)
-          let dx = CGFloat(-sin(angle))
-          let dy = CGFloat(cos(angle))
-          badge(i).position(x: w / 2 + dx * (w / 2 - 49), y: h / 2 + dy * (h / 2 - 34))
-          if let play = trick.plays.first(where: { $0.player == i }) {
-            Face(card: play.card, width: min(59, w * 0.135, h * 0.13))
-              .rotationEffect(.degrees(Double(dx) * 7))
-              .position(x: w / 2 + dx * w * 0.181, y: h / 2 + dy * h * 0.229)
-              .transition(.scale.combined(with: .opacity))
+          PlayerSeat(game: g, index: i, compact: compact)
+            .position(seat(k, size: geo.size, compact: compact))
+        }
+        ForEach(trick.plays, id: \.card) { play in
+          let k = (play.player - s.me + g.n) % g.n
+          let a = angle(k)
+          let winning = s.reveal && trick.best?.player == play.player
+          Face(card: play.card, width: cardWidth, border: winning ? .turnGold : nil)
+            .rotationEffect(.degrees(cos(a) * 7))
+            .position(x: center.x + rx * cos(a), y: center.y - ry * sin(a))
+            .transition(.offset(x: rx * cos(a), y: -ry * sin(a)).combined(with: .opacity))
+            .allowsHitTesting(false)
+        }
+        ForEach(1..<g.n, id: \.self) { k in
+          let i = (k + s.me) % g.n
+          if let e = s.emoji[i] {
+            ReactionBadge(code: e).id(s.reactionIDs[i])
+              .position(seat(k, size: geo.size, compact: compact)).allowsHitTesting(false)
           }
         }
       }.animation(.easeOut(duration: 0.22), value: trick.plays.count)
-    }
-  }
-  func badge(_ i: Int) -> some View {
-    let active = g.phase == .PLAYING && !s.reveal && i == g.turn
-    let winning = g.scores.min() == g.scores[i] && g.scores.max() != g.scores.min()
-    return VStack(spacing: 3) {
-      Text((winning ? (g.scores[i] == 0 ? "🔥" : "👑") : "") + s.name(i)).lineLimit(1)
-        .minimumScaleFactor(0.65).font(.caption.bold())
-      HStack(spacing: 5) {
-        Text("\(g.scores[i])").bold()
-        Text("♥︎\(g.taken[i].filter{$0.suit == .HEARTS}.count)").foregroundStyle(Color.pink)
-        if g.taken[i].contains(where: { $0.code == "QS" }) { Text("Q♠︎") }
-      }.font(.caption2)
-    }.frame(width: 84, height: 48).background(
-      active ? Color.gold : Color.ink, in: RoundedRectangle(cornerRadius: 14)
-    ).foregroundStyle(active ? Color.ink : Color.ivory)
-      .overlay(
-        RoundedRectangle(cornerRadius: 14).stroke(active ? Color.ivory : .white.opacity(0.25))
-      )
-      .overlay { if let e = s.emoji[i] { Text(e).font(.largeTitle).offset(y: -15) } }
-  }
-  var rack: some View {
-    let rows =
-      hand.count > 8
-      ? [Array(hand.prefix((hand.count + 1) / 2)), Array(hand.suffix(hand.count / 2))] : [hand]
-    return VStack(spacing: 0) {
-      if !passing && g.tricksPlayed == 0 && !g.received[s.me].isEmpty {
-        Text("Teal cards were passed to you").font(.caption).foregroundStyle(.mint)
-      }
-      ForEach(rows.indices, id: \.self) { r in
-        GeometryReader { geo in
-          let width = min(68, geo.size.height / 1.6)
-          let count = rows[r].count
-          let step = min(width + 4, (geo.size.width - width) / CGFloat(max(1, count - 1)))
-          let span = CGFloat(count - 1) * step
-          ForEach(Array(rows[r].enumerated()), id: \.element) { index, c in
-            let chosen = s.selected.contains(c) || s.queued == c
-            let legal = passing || (!s.reveal && g.options(s.me).contains(c))
-            let received = g.tricksPlayed == 0 && g.received[s.me].contains(c)
-            Button {
-              s.tap(c)
-            } label: {
-              Face(card: c, width: width).overlay(
-                RoundedRectangle(cornerRadius: 8).stroke(
-                  chosen ? Color.gold : received ? Color.mint : .clear, lineWidth: 3))
-            }.buttonStyle(.plain).disabled(!legal).brightness(legal ? 0 : -0.23)
-              .accessibilityIdentifier("hand-\(c.code)")
-              .position(
-                x: (geo.size.width - span) / 2 + CGFloat(index) * step,
-                y: geo.size.height * 0.54 - (chosen ? 10 : 0)
-              )
-              .animation(.spring(duration: 0.25), value: chosen)
+        .overlay(alignment: .bottomTrailing) {
+          Button {
+            react = true
+          } label: {
+            Text("😊").font(.system(size: 23)).frame(width: 42, height: 42)
+              .background(.black.opacity(0.48), in: Circle()).shadow(radius: 4, y: 2)
+          }.buttonStyle(.plain).accessibilityLabel("React").padding(.trailing, 10).padding(
+            .bottom, 6)
+        }
+        .overlay(alignment: .bottomLeading) {
+          if g.heartsBroken {
+            Text("♥︎ broken").font(.caption.bold()).padding(8)
+              .background(.black.opacity(0.24), in: Capsule()).padding(10)
           }
-        }.frame(height: min(108, UIScreen.main.bounds.height * 0.12))
-      }
-    }.padding(.horizontal, 12)
+        }
+    }
   }
   var result: some View {
     ScrollView {

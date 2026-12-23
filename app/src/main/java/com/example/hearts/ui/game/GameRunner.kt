@@ -57,6 +57,24 @@ class GameRunner(
         scope.launch { for (action in actions) handle(action) }
     }
 
+    // All runner entry points and snapshots use the same main dispatcher. Reserve immediately
+    // so a request made during the claim reveal reaches the automatic deal as well.
+    private var moonSeat: Int? = null
+
+    fun requestMoon(seat: Int, dealId: String) {
+        val current = game ?: return
+        if (current.dealId != dealId || current.phase == Phase.GAME_OVER ||
+            seat !in current.hands.indices || seat in bots || moonSeat != null) return
+        moonSeat = seat
+    }
+
+    private suspend fun advance(state: GameState) {
+        val next = HeartsEngine.startNextHand(state, moonSeat = moonSeat)
+        moonSeat = null
+        publish(next, busy = false)
+        botPasses()
+    }
+
     fun start(game: GameState) { actions.trySend(Action.Start(game)) }
     fun pass(seat: Int, cards: List<Card>) { actions.trySend(Action.Pass(seat, cards)) }
     fun play(seat: Int, card: Card) { actions.trySend(Action.PlayCard(seat, card)) }
@@ -66,6 +84,7 @@ class GameRunner(
     private suspend fun handle(action: Action) {
         when (action) {
             is Action.Start -> {
+                moonSeat = null
                 armedFor = null
                 timer?.cancel()
                 publish(action.game, busy = false)
@@ -85,8 +104,7 @@ class GameRunner(
             Action.NextHand -> {
                 val g = game ?: return
                 if (g.phase != Phase.HAND_OVER) return
-                publish(HeartsEngine.startNextHand(g), busy = false)
-                botPasses()
+                advance(g)
             }
             is Action.Claim -> {
                 val g = game ?: return
@@ -154,8 +172,7 @@ class GameRunner(
         publish(claimed, busy = true)
         delay(CLAIM_REVEAL_MS)
         if (claimed.phase == Phase.HAND_OVER) {
-            publish(HeartsEngine.startNextHand(claimed), busy = false)
-            botPasses()
+            advance(claimed)
         } else {
             publish(claimed, busy = false)
         }

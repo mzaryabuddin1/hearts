@@ -41,6 +41,7 @@ object HeartsEngine {
         val hands = List(n) { seat -> deck.subList(seat * perHand, (seat + 1) * perHand).sorted() }
         val direction = if (passingEnabled) PassDirection.forHand(handNumber, n) else PassDirection.HOLD
         val state = GameState(
+            dealId = java.util.UUID.randomUUID().toString(),
             hands = hands,
             scores = scores,
             handNumber = handNumber,
@@ -130,12 +131,20 @@ object HeartsEngine {
         )
     }
 
-    fun startNextHand(state: GameState, random: Random = Random.Default): GameState {
+    fun startNextHand(
+        state: GameState,
+        random: Random = Random.Default,
+        moonSeat: Int? = null,
+    ): GameState {
         require(state.phase == Phase.HAND_OVER) { "The hand is not over" }
+        val direction = if (state.passingEnabled) PassDirection.forHand(state.handNumber + 1, state.playerCount)
+            else PassDirection.HOLD
+        val deck = if (moonSeat == null) Rules.deckFor(state.playerCount).shuffled(random)
+            else MoonDeal.deck(state.playerCount, moonSeat, direction, random)
         return deal(
             handNumber = state.handNumber + 1,
             scores = state.scores,
-            deck = Rules.deckFor(state.playerCount).shuffled(random),
+            deck = deck,
             passingEnabled = state.passingEnabled,
         ).copy(lastHandResult = state.lastHandResult, heartsMustBreak = state.heartsMustBreak)
     }

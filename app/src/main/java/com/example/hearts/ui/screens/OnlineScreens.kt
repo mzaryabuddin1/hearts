@@ -2,6 +2,7 @@ package com.example.hearts.ui.screens
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -198,6 +199,8 @@ private fun InviteJoinScreen(
     onDismissError: () -> Unit,
     onBack: () -> Unit,
 ) {
+    // Clear invite mode on system Back just as the on-screen Back button does.
+    BackHandler(onBack = onBack)
     OnlineFrame(onBack) {
         Text("You're invited!", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))

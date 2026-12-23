@@ -7,6 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.hearts.ui.game.MoonSequence
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.StrokeCap
@@ -148,10 +151,12 @@ fun HeartsTopBar(
     onNewGame: ((TableSetup) -> Unit)?,
     setup: TableSetup,
     canChangePlayers: Boolean,
+    dealId: String?,
+    onMoon: (String) -> Unit,
 ) {
     var confirming by remember { mutableStateOf(false) }
     TopAppBar(
-        title = { Text(title) },
+        title = { RoundTitle(title, dealId, onMoon) },
         navigationIcon = {
             TextButton(onClick = onBack) { Text("‹ Back", color = Color.White, fontSize = 16.sp) }
         },
@@ -230,6 +235,7 @@ fun TableScreen(
     canChangePlayers: Boolean,
     onReact: (String) -> Unit,
     onClaim: () -> Unit,
+    onMoon: (String) -> Unit,
 ) {
     val game = ui.game
     val shakeX = queenShake(ui)
@@ -242,6 +248,7 @@ fun TableScreen(
             HeartsTopBar(
                 "Round ${game.handNumber + 1}", onBack, onNewGame,
                 TableSetup(game.playerCount, game.passingEnabled, game.heartsMustBreak), canChangePlayers,
+                game.dealId, onMoon,
             )
         },
         containerColor = Color(0xFF0E3B20),
@@ -264,7 +271,7 @@ fun TableScreen(
         }
     }
 
-    if (ui.showHandSummary) HandSummaryDialog(ui, onNextHand)
+    if (ui.showHandSummary) HandSummaryDialog(ui, onNextHand, onMoon)
 }
 
 /**
@@ -1220,13 +1227,28 @@ private fun MiniFan(count: Int) {
     }
 }
 
+@Composable
+private fun RoundTitle(text: String, dealId: String?, onMoon: (String) -> Unit) {
+    val feedback = LocalHapticFeedback.current
+    Text(text, modifier = Modifier.pointerInput(dealId) {
+        if (dealId == null) return@pointerInput
+        val sequence = MoonSequence()
+        detectTapGestures { point ->
+            if (sequence.tap(point.x < size.width / 2f, android.os.SystemClock.uptimeMillis())) {
+                feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                onMoon(dealId)
+            }
+        }
+    }.padding(vertical = 8.dp))
+}
+
 /** End-of-hand scores: they count up, and a moon shot gets a bouncing moon. */
 @Composable
-private fun HandSummaryDialog(ui: GameUiState, onNextHand: () -> Unit) {
+private fun HandSummaryDialog(ui: GameUiState, onNextHand: () -> Unit, onMoon: (String) -> Unit) {
     val result = ui.game.lastHandResult ?: return
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("Round ${ui.game.handNumber + 1} complete") },
+        title = { RoundTitle("Round ${ui.game.handNumber + 1} complete", ui.game.dealId, onMoon) },
         text = {
             Column {
                 result.moonShooter?.let { shooter ->

@@ -44,7 +44,7 @@ private object Routes {
  * [joinCode] comes from an invite link; it opens the online menu with the code filled in.
  */
 @Composable
-fun HeartsApp(joinCode: String?, onJoinCodeHandled: () -> Unit) {
+fun HeartsApp(splashFinished: Boolean, joinCode: String?, onJoinCodeHandled: () -> Unit) {
     val navController = rememberNavController()
     val offline: GameViewModel = viewModel()
     val online: OnlineViewModel = viewModel()
@@ -63,6 +63,7 @@ fun HeartsApp(joinCode: String?, onJoinCodeHandled: () -> Unit) {
     NavHost(navController = navController, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             HomeScreen(
+                splashFinished = splashFinished,
                 onPlayOffline = {
                     offline.useHeartsRule(heartsMustBreak)
                     navController.navigate(Routes.OFFLINE)
@@ -87,6 +88,7 @@ fun HeartsApp(joinCode: String?, onJoinCodeHandled: () -> Unit) {
                 canChangePlayers = true,
                 onReact = offline::react,
                 onClaim = offline::claim,
+                onMoon = offline::requestMoon,
                 onBack = { navController.popBackStack() }, // the game is kept; Play offline resumes it
             )
         }
@@ -138,6 +140,7 @@ private fun OnlineRoute(vm: OnlineViewModel, navController: NavHostController) {
             canChangePlayers = false,
             onReact = vm::react,
             onClaim = vm::claim,
+            onMoon = vm::requestMoon,
             onBack = askToLeave,
         )
     }
@@ -172,11 +175,12 @@ private fun GameScreens(
     canChangePlayers: Boolean,
     onReact: (String) -> Unit,
     onClaim: () -> Unit,
+    onMoon: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     when (ui.screen) {
-        Screen.PASS -> PassScreen(ui, onToggleCard, onConfirmPass, onBack, onNewGame, canChangePlayers)
-        Screen.TABLE -> TableScreen(ui, onPlayCard, onNextHand, onBack, onNewGame, canChangePlayers, onReact, onClaim)
+        Screen.PASS -> PassScreen(ui, onToggleCard, onConfirmPass, onBack, onNewGame, canChangePlayers, onMoon)
+        Screen.TABLE -> TableScreen(ui, onPlayCard, onNextHand, onBack, onNewGame, canChangePlayers, onReact, onClaim, onMoon)
         Screen.RESULT -> ResultScreen(ui, onNewGame, onBack)
     }
 }

@@ -74,6 +74,7 @@ enum Direction: String, Codable { case LEFT, RIGHT, ACROSS, HOLD }
 struct Game: Codable {
   var hands: [[Card]]
   var scores: [Int]
+  var dealId: String?
   var handNumber: Int
   var passDirection: Direction
   var phase: Phase = .PASSING
@@ -93,7 +94,11 @@ struct Game: Codable {
   var points: [Int] { taken.map { $0.reduce(0) { $0 + $1.points } } }
   var finished: Bool { phase == .HAND_OVER || phase == .GAME_OVER }
 
-  init(_ n: Int, passing: Bool = true, mustBreak: Bool = true, previous: Game? = nil) {
+  init(
+    _ n: Int, passing: Bool = true, mustBreak: Bool = true, previous: Game? = nil,
+    moonSeat: Int? = nil
+  ) {
+    dealId = UUID().uuidString
     passingEnabled = passing
     heartsMustBreak = mustBreak
     scores = previous?.scores ?? Array(repeating: 0, count: n)
@@ -102,13 +107,72 @@ struct Game: Codable {
     let cycle: [Direction] = n == 4 ? [.LEFT, .RIGHT, .ACROSS, .HOLD] : [.LEFT, .RIGHT, .HOLD]
     passDirection = passing ? cycle[handNumber % cycle.count] : .HOLD
     let deck = Card.deck(n)
-    let order = deck.shuffled()
-    hands = (0..<n).map { i in deck.filter { order.firstIndex(of: $0)! % n == i } }
+    let size = deck.count / n
+    if let seat = moonSeat, previous?.phase == .HAND_OVER, (0..<n).contains(seat) {
+      hands = Self.moonHands(deck, n, seat, passDirection)
+    } else {
+      let order = deck.shuffled()
+      hands = (0..<n).map { i in
+        let cards = Set(order[(i * size)..<((i + 1) * size)])
+        return deck.filter(cards.contains)
+      }
+    }
     received = Array(repeating: [], count: n)
     taken = received
     currentTrick = Trick(leader: 0, playerCount: n)
     if passDirection == .HOLD { start() }
   }
+
+  /// Construct the starting hands only. Passing, legal plays and claims stay unchanged.
+  private static func moonHands(_ deck: [Card], _ n: Int, _ seat: Int, _ direction: Direction)
+    -> [[Card]]
+  {
+    let size = deck.count / n
+    var hands = Array(repeating: [Card](), count: n)
+    var pool = deck
+    var suits: [Suit] = [.CLUBS, .HEARTS]
+    if Int.random(in: 0..<4) != 0 { suits.append(.SPADES) }
+    if suits.count == 2 || Bool.random() { suits.append(.DIAMONDS) }
+    func high(_ suit: Suit) {
+      hands[seat].append(pool.remove(at: pool.lastIndex { $0.suit == suit }!))
+    }
+    high(.CLUBS)
+    for _ in 0..<3 { high(.HEARTS) }
+    let strong = size - (Int.random(in: 0..<4) == 0 ? 1 : 0)
+    while hands[seat].count < strong {
+      let available = suits.filter { s in pool.contains { $0.suit == s && $0 != deck[0] } }
+      high(available.randomElement()!)
+    }
+    pool.shuffle()
+    if hands[seat].count < size { hands[seat].append(pool.removeLast()) }
+    if direction != .HOLD {
+      let offset = direction == .LEFT ? 1 : direction == .RIGHT ? n - 1 : n / 2
+      let from = (seat + n - offset) % n
+      let gifts = hands[seat].filter {
+        $0.value >= 12 && ($0.suit == .SPADES || $0.suit == .HEARTS)
+      }.shuffled().prefix(3)
+      hands[from] = Array(gifts)
+      hands[seat].removeAll(where: gifts.contains)
+      let low = pool.filter { $0.value <= 8 }.prefix(3)
+      hands[seat] += low
+      pool.removeAll(where: low.contains)
+      var spades = gifts.filter { $0.suit == .SPADES }.count
+      for c in pool where hands[from].count < size {
+        if c.suit == .SPADES {
+          if c.value >= 12 || spades >= 4 { continue }
+          spades += 1
+        }
+        hands[from].append(c)
+      }
+      pool.removeAll(where: hands[from].contains)
+    }
+    for i in hands.indices {
+      while hands[i].count < size { hands[i].append(pool.removeLast()) }
+      hands[i] = deck.filter(hands[i].contains)
+    }
+    return hands
+  }
+
   mutating func start() {
     phase = .PLAYING
     passes = [:]

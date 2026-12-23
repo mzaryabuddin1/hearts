@@ -54,6 +54,8 @@ extension View {
 }
 struct Root: View {
   @EnvironmentObject var s: Session
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var opened = false
   @State var leave = false
   @State var setup = false
   @State var help = false
@@ -61,7 +63,15 @@ struct Root: View {
   @AppStorage("player") var player = ""
   var body: some View {
     ZStack {
-      Felt()
+      if s.game != nil || s.friends {
+        Felt()
+      } else {
+        Color.black.overlay {
+          Image("HomeFelt").resizable().scaledToFill()
+            .opacity(opened || reduceMotion ? 0.76 : 0.28)
+            .animation(.easeOut(duration: 0.8), value: opened)
+        }.clipped().ignoresSafeArea().accessibilityHidden(true)
+      }
       if let g = s.game {
         Table(g: g, leave: $leave, setup: $setup)
       } else if s.friends {
@@ -88,7 +98,11 @@ struct Root: View {
     }
     .onOpenURL { url in
       guard url.scheme == "hearts", url.host == "join", s.game == nil, s.room == nil else { return }
-      s.code = normalized(url.lastPathComponent)
+      let code = normalized(url.lastPathComponent)
+      guard !s.busy, code.count == 6 else { return }
+      s.message = nil
+      s.code = code
+      s.fromInvite = true
       s.friends = true
     }
   }
@@ -114,14 +128,30 @@ struct Root: View {
                 colors: [.clear, .black, .black, .black, .black, .black, .black, .black, .clear],
                 startPoint: .leading, endPoint: .trailing
               )
-              .mask(
+              .mask {
                 LinearGradient(
                   stops: [
-                    .init(color: .clear, location: 0), .init(color: .black, location: 0.025),
+                    .init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                     .init(color: .black, location: 0.93), .init(color: .clear, location: 1),
-                  ], startPoint: .top, endPoint: .bottom))
+                  ], startPoint: .top, endPoint: .bottom)
+                .overlay {
+                  // Keep the crown tip opaque inside the top fade.
+                  RadialGradient(
+                    colors: [.black, .clear], center: UnitPoint(x: 0.612, y: 0.065),
+                    startRadius: logoSize * 0.04, endRadius: logoSize * 0.065)
+                }
+              }
             )
-            .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
+            .overlay {
+              if !reduceMotion {
+                GeometryReader { geo in
+                  // Light up the two highlights already painted on the gold rim.
+                  glint(size: geo.size, x: 0.274, y: 0.233, delay: 0.25)
+                  glint(size: geo.size, x: 0.637, y: 0.613, delay: 0.62)
+                }.allowsHitTesting(false).accessibilityHidden(true)
+              }
+            }
+            .onAppear { opened = true }
             .padding(.bottom, 14)
           Text("Avoid the hearts. Dodge the queen.").font(.subheadline).opacity(0.82)
           Spacer(minLength: 30)
@@ -154,6 +184,22 @@ struct Root: View {
       }
     }
   }
+  private func glint(size: CGSize, x: CGFloat, y: CGFloat, delay: Double) -> some View {
+    let radius = size.width * 0.08
+    return Circle()
+      .fill(RadialGradient(colors: [.white, .gold.opacity(0.55), .clear],
+                           center: .center, startRadius: 0, endRadius: radius))
+      .frame(width: radius * 2, height: radius * 2)
+      .blendMode(.screen)
+      .keyframeAnimator(initialValue: 0.0, trigger: opened) { view, intensity in
+        view.opacity(intensity).scaleEffect(intensity)
+      } keyframes: { _ in
+        LinearKeyframe(0, duration: delay)
+        CubicKeyframe(1, duration: 0.16)
+        CubicKeyframe(0, duration: 0.36)
+      }
+      .position(x: size.width * x, y: size.height * y)
+  }
   var friends: some View {
     ScrollView {
       VStack(spacing: 22) {
@@ -167,7 +213,7 @@ struct Root: View {
         }
         Image("Logo").resizable().frame(width: 84, height: 84).clipShape(
           RoundedRectangle(cornerRadius: 21))
-        Text(s.room == nil ? "Play with friends" : "Your table").font(
+        Text(s.room != nil ? "Your table" : s.fromInvite ? "You’re invited!" : "Play with friends").font(
           .system(size: 34, weight: .bold, design: .serif))
         if s.room == nil {
           if !s.configured {
@@ -176,14 +222,23 @@ struct Root: View {
             ).multilineTextAlignment(.center).panel()
           }
           VStack(spacing: 16) {
+            if s.fromInvite {
+              Text("Join your friend’s Hearts game.")
+              Text(s.code).font(.largeTitle.monospaced().bold()).tracking(6).foregroundStyle(Color.gold)
+            }
             TextField("Your name", text: $player).textContentType(.nickname).panel()
-            Button("Create a room") { Task { await s.connect(create: true, name: player) } }
-              .buttonStyle(ActionStyle())
-            Divider()
-            TextField("Room code or invite link", text: $s.code).autocorrectionDisabled()
-              .textInputAutocapitalization(.characters).panel()
+            if !s.fromInvite {
+              Button("Create a room") { Task { await s.connect(create: true, name: player) } }
+                .buttonStyle(ActionStyle())
+              Divider()
+              TextField("Room code or invite link", text: $s.code).autocorrectionDisabled()
+                .textInputAutocapitalization(.characters).panel()
+            }
             Button("Join room") { Task { await s.connect(create: false, name: player) } }
-              .buttonStyle(ActionStyle(primary: false))
+              .buttonStyle(ActionStyle(primary: s.fromInvite))
+            if s.fromInvite {
+              Button("Create my own room instead") { s.fromInvite = false }
+            }
           }.disabled(!s.configured || s.busy).opacity(s.configured ? 1 : 0.48)
           if s.busy { ProgressView() }
         } else {

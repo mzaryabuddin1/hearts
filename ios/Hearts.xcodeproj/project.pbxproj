@@ -14,8 +14,10 @@
 		716ABC2027D0D660EECB48B9 /* TableTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2068509B5842D4FF073F95A9 /* TableTests.swift */; };
 		7466898BF9776620E1911696 /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = 47AFC4EC0EBB13AF6B80B71D /* FirebaseDatabase */; };
 		934721E0F587A7011288E1CC /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = C434163B0B60EA5724A0C82D /* FirebaseCore */; };
+		C8B1B8F84B737B42BC7B622E /* TablePieces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BCDAF3233CFDBE1E3EDE292 /* TablePieces.swift */; };
 		C98A6505776BFC52C592DF4F /* Table.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB4229D4C55C8C570A417A6B /* Table.swift */; };
 		CE8F5508457FA14E7012C512 /* HeartsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F454FD09F684DC5C6B5C7E /* HeartsApp.swift */; };
+		E9C06909705D835514E64C22 /* Stickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCC97C0D9372CE03336974CD /* Stickers.swift */; };
 		F37DB3C3DDB1F6D1F0333093 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4616BFB6109125F9DBB7F6C5 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -37,6 +39,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		1BCDAF3233CFDBE1E3EDE292 /* TablePieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TablePieces.swift; sourceTree = "<group>"; };
 		2068509B5842D4FF073F95A9 /* TableTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableTests.swift; sourceTree = "<group>"; };
 		286113CE13F29BE473151693 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		36319E1729C17E85F9CC3CE3 /* EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTests.swift; sourceTree = "<group>"; };
@@ -46,6 +49,7 @@
 		8BF1207B749911BE056340A4 /* HeartsUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HeartsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2F454FD09F684DC5C6B5C7E /* HeartsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeartsApp.swift; sourceTree = "<group>"; };
 		CB7F411A53B43D902104A1F0 /* HeartsTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HeartsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CCC97C0D9372CE03336974CD /* Stickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stickers.swift; sourceTree = "<group>"; };
 		DBEF38E52DCC53BB1DD877D4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		FB4229D4C55C8C570A417A6B /* Table.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Table.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -90,7 +94,9 @@
 				B2F454FD09F684DC5C6B5C7E /* HeartsApp.swift */,
 				DBEF38E52DCC53BB1DD877D4 /* Info.plist */,
 				55CF459EFF3F84394B592C27 /* Rooms.swift */,
+				CCC97C0D9372CE03336974CD /* Stickers.swift */,
 				FB4229D4C55C8C570A417A6B /* Table.swift */,
+				1BCDAF3233CFDBE1E3EDE292 /* TablePieces.swift */,
 			);
 			path = Hearts;
 			sourceTree = "<group>";
@@ -247,7 +253,9 @@
 				26B476FB6CE09E2E77D4AA7D /* Engine.swift in Sources */,
 				CE8F5508457FA14E7012C512 /* HeartsApp.swift in Sources */,
 				535ECFED1F099247FB82C39A /* Rooms.swift in Sources */,
+				E9C06909705D835514E64C22 /* Stickers.swift in Sources */,
 				C98A6505776BFC52C592DF4F /* Table.swift in Sources */,
+				C8B1B8F84B737B42BC7B622E /* TablePieces.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

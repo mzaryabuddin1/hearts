@@ -293,6 +293,21 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun requestMoon(dealId: String) {
+        val ui = _ui.value
+        if (ui.game?.game?.dealId != dealId) return
+        if (ui.isHost) {
+            runner?.requestMoon(0, dealId)
+            return
+        }
+        val code = ui.roomCode ?: return
+        val move = Move(myUid ?: return, ui.mySeat, Move.Kind.MOON, dealId)
+        roomScope?.launch {
+            runCatching { repo?.sendMove(code, move) }
+                .onFailure { e -> _ui.update { it.copy(error = e.friendlyMessage()) } }
+        }
+    }
+
     fun nextHand() {
         if (_ui.value.isHost) runner?.nextHand()
     }
@@ -478,17 +493,19 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         val legitimate = r != null && move.seat != 0 && r.seats[move.seat]?.uid == move.uid
         // Moves name the room seat (so the database rules can check it); the game uses its own seats.
         val gameSeat = r?.order?.indexOf(move.seat) ?: -1
-        val cards = runCatching { move.cards.split(",").map(Card::of) }.getOrNull()
-        if (legitimate && runner != null && cards != null && gameSeat > 0) {
+        if (legitimate && gameSeat > 0) {
             when (move.kind) {
-                Move.Kind.PASS -> runner.pass(gameSeat, cards)
-                Move.Kind.PLAY -> cards.singleOrNull()?.let { runner.play(gameSeat, it) }
-                Move.Kind.REACT, Move.Kind.CLAIM -> Unit
+                Move.Kind.MOON -> runner?.requestMoon(gameSeat, move.cards)
+                Move.Kind.CLAIM -> runner?.claim(gameSeat)
+                Move.Kind.REACT -> if (isReactionCode(move.cards)) {
+                    relayReaction(code, RoomReaction(key, gameSeat, move.cards))
+                }
+                Move.Kind.PASS, Move.Kind.PLAY -> {
+                    val cards = runCatching { move.cards.split(",").map(Card::of) }.getOrNull()
+                    if (move.kind == Move.Kind.PASS) cards?.let { runner?.pass(gameSeat, it) }
+                    else cards?.singleOrNull()?.let { runner?.play(gameSeat, it) }
+                }
             }
-        }
-        if (legitimate && runner != null && gameSeat > 0 && move.kind == Move.Kind.CLAIM) runner.claim(gameSeat)
-        if (legitimate && gameSeat > 0 && move.kind == Move.Kind.REACT && isReactionCode(move.cards)) {
-            relayReaction(code, RoomReaction(key, gameSeat, move.cards))
         }
         runCatching { repo?.consumeMove(code, key) }
     }

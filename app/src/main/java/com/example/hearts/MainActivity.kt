@@ -25,12 +25,17 @@ class MainActivity : ComponentActivity() {
         // Keep the splash up briefly so it registers, without slowing down warm starts much.
         val shownAt = SystemClock.elapsedRealtime()
         splash.setKeepOnScreenCondition { SystemClock.elapsedRealtime() - shownAt < SPLASH_MIN_MS }
+        var splashFinished by mutableStateOf(false)
+        splash.setOnExitAnimationListener {
+            it.remove()
+            splashFinished = true
+        }
 
         if (savedInstanceState == null) pendingJoinCode = joinCodeFrom(intent)
         enableEdgeToEdge()
         setContent {
             HeartsTheme {
-                HeartsApp(joinCode = pendingJoinCode, onJoinCodeHandled = { pendingJoinCode = null })
+                HeartsApp(splashFinished, joinCode = pendingJoinCode, onJoinCodeHandled = { pendingJoinCode = null })
             }
         }
     }

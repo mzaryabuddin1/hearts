@@ -61,6 +61,7 @@ struct Member: Codable {
   @Published var game: Game?
   @Published var friends = false
   @Published var code = ""
+  @Published var fromInvite = false
   @Published var message: String?
   @Published var busy = false
   @Published var members: [Int: Member] = [:]
@@ -73,6 +74,8 @@ struct Member: Codable {
   @Published var queued: Card?
   @Published var reveal = false
   @Published var deadline = Date()
+  private(set) var reactionIDs = [Int: UUID]()
+  private var lastReaction = Date.distantPast
   @Published var emoji = [Int: String]()
   @Published var waiting = false
   let configured: Bool
@@ -85,6 +88,7 @@ struct Member: Codable {
     "Join my Hearts game · \(code)\nhttps://\(FirebaseApp.app()?.options.projectID ?? "").web.app/join/\(code)\nhearts://join/\(code)"
   }
   private var task: Task<Void, Never>?
+  private(set) var moonSeat: Int?
   private var lastState = ""
   private var seen = Set<String>()
   private var listening = false
@@ -189,6 +193,7 @@ struct Member: Codable {
     }
   }
   private func enter(_ ref: DatabaseReference, _ index: Int) {
+    fromInvite = false
     seat = index
     code = ref.key!
     room = ref
@@ -250,7 +255,8 @@ struct Member: Codable {
     for case let item as DataSnapshot in snap.childSnapshot(forPath: "reactions").children
     where seen.insert(item.key).inserted {
       if let i = item.childSnapshot(forPath: "seat").value as? Int,
-        let e = item.childSnapshot(forPath: "emoji").value as? String, reactions.contains(e)
+        let e = item.childSnapshot(forPath: "emoji").value as? String, order.indices.contains(i),
+        StickerMedia.valid(e)
       {
         show(i, e)
       }
@@ -263,6 +269,10 @@ struct Member: Codable {
       let member = members[index], member.uid == data["uid"], let i = order.firstIndex(of: index),
       let kind = data["kind"], let raw = data["cards"], let g = game
     else { return }
+    if kind == "MOON" {
+      requestMoon(i, dealId: raw)
+      return
+    }
     if kind == "REACT" {
       react(i, raw)
       return
@@ -272,7 +282,13 @@ struct Member: Codable {
     apply(i, kind, cards)
   }
   func react(_ i: Int, _ e: String) {
-    guard reactions.contains(e) else { return }
+    guard order.indices.contains(i), StickerMedia.valid(e) else { return }
+    if i == me {
+      guard Date().timeIntervalSince(lastReaction) >= (e.hasPrefix("img:") ? 3 : 0.7) else {
+        return
+      }
+      lastReaction = Date()
+    }
     guard let room else {
       show(i, e)
       return
@@ -283,12 +299,14 @@ struct Member: Codable {
     }
     let ref = room.child("reactions").childByAutoId()
     ref.setValue(["seat": i, "emoji": e], withCompletionBlock: report)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { ref.removeValue() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + StickerMedia.duration(e)) { ref.removeValue() }
   }
   func show(_ i: Int, _ e: String) {
+    let id = UUID()
+    reactionIDs[i] = id
     emoji[i] = e
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-      if self.emoji[i] == e { self.emoji[i] = nil }
+    DispatchQueue.main.asyncAfter(deadline: .now() + StickerMedia.duration(e)) { [weak self] in
+      if self?.reactionIDs[i] == id { self?.emoji[i] = nil }
     }
   }
   func leave() {
@@ -310,15 +328,29 @@ struct Member: Codable {
     friends = false
     selected = []
     queued = nil
+    moonSeat = nil
     lastState = ""
     listening = false
     seen = []
+    reactionIDs = [:]
+    lastReaction = .distantPast
+    fromInvite = false
     emoji = [:]
     waiting = false
     code = ""
     passing = true
     fill = false
     mustBreak = UserDefaults.standard.object(forKey: "break") as? Bool ?? true
+  }
+  func requestMoon(_ i: Int, dealId: String) {
+    guard let g = game, g.dealId == dealId, g.phase != .GAME_OVER,
+      order.indices.contains(i), order[i] >= 0, moonSeat == nil
+    else { return }
+    if host {
+      moonSeat = i
+    } else if i == me {
+      send("MOON", dealId)
+    }
   }
   func deal(players: Int = 4, next: Bool = false) {
     guard host else { return }
@@ -329,8 +361,12 @@ struct Member: Codable {
     }
     guard (3...6).contains(order.count) else { return }
     let previous = next ? game : nil
+    let target = next ? moonSeat : nil
+    moonSeat = nil
     game = nil
-    publish(Game(order.count, passing: passing, mustBreak: mustBreak, previous: previous))
+    publish(
+      Game(
+        order.count, passing: passing, mustBreak: mustBreak, previous: previous, moonSeat: target))
   }
   func publish(_ input: Game) {
     var g = input
@@ -361,7 +397,7 @@ struct Member: Codable {
     }
   }
   func send(_ kind: String, _ raw: String) {
-    if kind != "REACT" {
+    if kind != "REACT" && kind != "MOON" {
       guard !waiting else { return }
       waiting = true
       DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.waiting = false }

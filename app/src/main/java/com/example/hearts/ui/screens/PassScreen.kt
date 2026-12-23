@@ -56,6 +56,7 @@ fun PassScreen(
     onBack: () -> Unit,
     onNewGame: ((TableSetup) -> Unit)?,
     canChangePlayers: Boolean,
+    onMoon: (String) -> Unit,
 ) {
     val game = ui.game
     val (direction, arrow) = when (game.passDirection) {
@@ -70,6 +71,7 @@ fun PassScreen(
             HeartsTopBar(
                 "Round ${game.handNumber + 1}", onBack, onNewGame,
                 TableSetup(game.playerCount, game.passingEnabled, game.heartsMustBreak), canChangePlayers,
+                game.dealId, onMoon,
             )
         },
         containerColor = Color(0xFF0E3B20),

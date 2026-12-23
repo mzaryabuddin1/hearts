@@ -50,6 +50,8 @@ data class GameState(
     val heartsMustBreak: Boolean = true,
     /** Set when this round ended with a claim; cleared by the next deal. */
     val claim: Claim? = null,
+    /** Reject late requests, even across rematches with the same hand number. */
+    val dealId: String? = null,
 ) {
     /** 3 to 6. */
     val playerCount: Int get() = hands.size

@@ -63,7 +63,7 @@ data class RoomReaction(val id: String, val gameSeat: Int, val emoji: String)
  * the emoji for a [Kind.REACT].
  */
 data class Move(val uid: String, val seat: Int, val kind: Kind, val cards: String) {
-    enum class Kind { PASS, PLAY, REACT, CLAIM }
+    enum class Kind { PASS, PLAY, REACT, CLAIM, MOON }
 }
 
 object RoomCodes {

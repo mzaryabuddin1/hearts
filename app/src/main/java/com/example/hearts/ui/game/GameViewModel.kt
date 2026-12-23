@@ -205,6 +205,8 @@ class GameViewModel : ViewModel() {
         val BOT_NAMES = listOf("Ava", "Ben", "Cleo", "Dev", "Eli")
     }
 
+    fun requestMoon(dealId: String) = runner.requestMoon(HUMAN_SEAT, dealId)
+
     fun nextHand() = runner.nextHand()
 
     fun togglePassCard(card: Card) = _ui.update { it.withPassToggled(card) }
