@@ -28,8 +28,8 @@ android {
         applicationId = "com.example.hearts"
         minSdk = 24
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.10"
+        versionCode = 14
+        versionName = "1.13"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

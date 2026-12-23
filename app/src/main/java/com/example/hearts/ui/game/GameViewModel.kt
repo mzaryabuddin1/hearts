@@ -42,7 +42,7 @@ val REACTION_EMOJIS = listOf(
 )
 
 /** How long a reaction stays on screen. */
-const val REACTION_SHOW_MS = 2600L
+const val REACTION_SHOW_MS = 3200L
 
 /**
  * Everything the game screens draw. [game] is always seen from the local player's seat
@@ -238,7 +238,7 @@ class GameViewModel : ViewModel() {
         val r = Reaction("local-${System.nanoTime()}", HUMAN_SEAT, emoji)
         _ui.update { it.copy(reactions = it.reactions + r) }
         viewModelScope.launch {
-            delay(REACTION_SHOW_MS)
+            delay(reactionShowMs(emoji))
             _ui.update { it.copy(reactions = it.reactions - r) }
         }
     }

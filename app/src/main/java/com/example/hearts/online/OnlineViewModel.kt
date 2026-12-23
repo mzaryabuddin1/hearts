@@ -18,8 +18,8 @@ import com.example.hearts.game.rotatedFor
 import com.example.hearts.ui.game.GameRunner
 import com.example.hearts.ui.game.GameUiState
 import com.example.hearts.ui.game.HUMAN_SEAT
-import com.example.hearts.ui.game.REACTION_EMOJIS
-import com.example.hearts.ui.game.REACTION_SHOW_MS
+import com.example.hearts.ui.game.isReactionCode
+import com.example.hearts.ui.game.reactionShowMs
 import com.example.hearts.ui.game.Reaction
 import com.example.hearts.ui.game.tapCard
 import com.example.hearts.ui.game.TableSnapshot
@@ -260,7 +260,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
     fun react(emoji: String) {
         val code = _ui.value.roomCode ?: return
         val ui = _ui.value
-        if (ui.game == null || emoji !in REACTION_EMOJIS) return
+        if (ui.game == null || !isReactionCode(emoji)) return
         if (ui.isHost) {
             val id = "h${System.currentTimeMillis()}"
             seenReactions += id
@@ -279,7 +279,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
     private fun showReaction(r: Reaction) {
         updateGame { it.copy(reactions = it.reactions + r) }
         viewModelScope.launch {
-            delay(REACTION_SHOW_MS)
+            delay(reactionShowMs(r.emoji))
             updateGame { it.copy(reactions = it.reactions.filterNot { x -> x.id == r.id }) }
         }
     }
@@ -288,7 +288,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
     private fun relayReaction(code: String, reaction: RoomReaction) {
         roomScope?.launch {
             runCatching { repo?.publishReaction(code, reaction) }
-            delay(REACTION_SHOW_MS)
+            delay(reactionShowMs(reaction.emoji))
             runCatching { repo?.removeReaction(code, reaction.id) }
         }
     }
@@ -428,7 +428,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
         }
         val n = r.order?.size ?: return
         for (x in fresh) {
-            if (x.gameSeat !in 0 until n || x.emoji !in REACTION_EMOJIS) continue
+            if (x.gameSeat !in 0 until n || !isReactionCode(x.emoji)) continue
             showReaction(Reaction(x.id, (x.gameSeat - myGameSeat + n) % n, x.emoji))
         }
     }
@@ -487,7 +487,7 @@ class OnlineViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (legitimate && runner != null && gameSeat > 0 && move.kind == Move.Kind.CLAIM) runner.claim(gameSeat)
-        if (legitimate && gameSeat > 0 && move.kind == Move.Kind.REACT && move.cards in REACTION_EMOJIS) {
+        if (legitimate && gameSeat > 0 && move.kind == Move.Kind.REACT && isReactionCode(move.cards)) {
             relayReaction(code, RoomReaction(key, gameSeat, move.cards))
         }
         runCatching { repo?.consumeMove(code, key) }

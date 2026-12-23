@@ -100,6 +100,32 @@ import com.example.hearts.ui.game.seatBadge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.heightIn
+import com.example.hearts.ui.game.STICKERS
+import com.example.hearts.ui.game.Sticker
+import com.example.hearts.ui.game.StickerStyle
+import com.example.hearts.ui.game.stickerFor
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import com.example.hearts.ui.components.AnimatedImage
+import com.example.hearts.ui.game.IMAGE_PREFIX
+import com.example.hearts.ui.game.IMAGE_SHOW_MS
+import com.example.hearts.ui.game.decodeImageReaction
+import com.example.hearts.ui.game.imageReactionCode
+import com.example.hearts.ui.stickers.StickerStore
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.hearts.ui.game.GameUiState
 import com.example.hearts.ui.game.HUMAN_SEAT
 import com.example.hearts.ui.game.TableSetup
@@ -508,8 +534,19 @@ private fun TableArea(ui: GameUiState, onReact: (String) -> Unit, onClaim: () ->
         // Emojis float up from whoever sent them; yours rise from just above your hand.
         for (r in ui.reactions) {
             key(r.id) {
-                val from = if (r.seat == HUMAN_SEAT) Offset(px(84f), h - px(10f)) else seatPoint(r.seat)
-                ReactionBubble(r.emoji, Modifier.centredAt { from })
+                val sticker = stickerFor(r.emoji)
+                val raw = if (r.seat == HUMAN_SEAT) Offset(px(84f), h - px(10f)) else seatPoint(r.seat)
+                if (r.emoji.startsWith(IMAGE_PREFIX)) {
+                    // Pictures sit in an empty top corner (on the sender's side) so they never cover the cards.
+                    val from = Offset(if (raw.x < w / 2f) px(82f) else w - px(82f), px(76f))
+                    ImageStickerBubble(r.emoji, Modifier.centredAt { from })
+                } else if (sticker != null) {
+                    // Big stickers stay fully on screen, whichever seat they come from.
+                    val from = Offset(raw.x.coerceIn(px(80f), w - px(80f)), raw.y.coerceIn(px(70f), h - px(70f)))
+                    StickerBubble(sticker, Modifier.centredAt { from })
+                } else {
+                    ReactionBubble(r.emoji, Modifier.centredAt { raw })
+                }
             }
         }
         ReactionPicker(onReact, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 4.dp))
@@ -633,6 +670,92 @@ private fun ClaimReveal(
     }
 }
 
+/** A picture (often a GIF) a player sent from their own collection, shown big with a gold frame. */
+@Composable
+private fun ImageStickerBubble(code: String, modifier: Modifier) {
+    val bytes = remember(code) { decodeImageReaction(code) } ?: return
+    val appear = remember { Animatable(0f) }
+    val life = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { appear.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 260f)) }
+        life.animateTo(1f, tween((IMAGE_SHOW_MS - 100).toInt(), easing = LinearEasing))
+    }
+    val frame = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = appear.value
+                scaleY = appear.value
+                alpha = if (life.value < 0.9f) 1f else (1f - life.value) / 0.1f
+            }
+            .shadow(10.dp, frame)
+            .background(Color(0xE60E3B20), frame)
+            .border(2.dp, ReceivedGold, frame)
+            .padding(6.dp),
+    ) {
+        AnimatedImage(bytes, Modifier.size(width = 140.dp, height = 100.dp).clip(RoundedCornerShape(10.dp)))
+    }
+}
+
+/**
+ * A sticker ("GIF"): a big emoji that keeps moving in its own style, with a caption. It pops
+ * in, loops its animation while it is shown and fades out at the end.
+ */
+@Composable
+private fun StickerBubble(sticker: Sticker, modifier: Modifier) {
+    val appear = remember { Animatable(0f) }
+    val life = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { appear.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 260f)) }
+        life.animateTo(1f, tween(REACTION_SHOW_MS.toInt() - 100, easing = LinearEasing))
+    }
+    val seconds = REACTION_SHOW_MS / 1000f
+    Column(
+        modifier
+            .graphicsLayer {
+                scaleX = appear.value
+                scaleY = appear.value
+                alpha = if (life.value < 0.85f) 1f else (1f - life.value) / 0.15f
+            }
+            .shadow(10.dp, RoundedCornerShape(20.dp))
+            .background(Color(0xE60E3B20), RoundedCornerShape(20.dp))
+            .border(2.dp, ReceivedGold, RoundedCornerShape(20.dp))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            sticker.emoji,
+            fontSize = 60.sp,
+            modifier = Modifier.graphicsLayer {
+                val t = life.value * seconds
+                when (sticker.style) {
+                    StickerStyle.BOUNCE -> translationY = -abs(sin(t * 6f)) * 26.dp.toPx()
+                    StickerStyle.SHAKE -> {
+                        translationX = sin(t * 28f) * 9.dp.toPx()
+                        rotationZ = sin(t * 28f) * 7f
+                    }
+                    StickerStyle.DROP -> {
+                        translationY = (appear.value - 1f) * 110.dp.toPx()
+                        rotationZ = sin(t * 5f) * 8f
+                    }
+                    StickerStyle.SWAY -> rotationZ = sin(t * 5f) * 18f
+                    StickerStyle.SPIN -> rotationY = t * 300f
+                    StickerStyle.PULSE -> {
+                        val k = 1f + 0.2f * sin(t * 9f)
+                        scaleX = k
+                        scaleY = k
+                    }
+                    StickerStyle.WIGGLE -> {
+                        translationX = sin(t * 6f) * 16.dp.toPx()
+                        rotationZ = cos(t * 6f) * 10f
+                    }
+                }
+            },
+        )
+        Text(sticker.caption, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+    }
+}
+
 /**
  * The emoji pops in with a big bounce while little copies burst out around it, then it
  * wobbles, drifts upwards and fades away.
@@ -684,11 +807,55 @@ private fun ReactionBubble(emoji: String, modifier: Modifier) {
     }
 }
 
-/** A smiley button; tap it to open a tray of emojis everyone at the table will see. */
+/**
+ * A smiley button; tap it to open a tray of emojis, built-in stickers and your own saved
+ * pictures. Whatever you pick is shown to everyone at the table.
+ */
 @Composable
 private fun ReactionPicker(onReact: (String) -> Unit, modifier: Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val store = remember { StickerStore(context) }
+    var mine by remember { mutableStateOf(store.list()) }
+    var toRemove by remember { mutableStateOf<File?>(null) }
     var open by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
     var lastSent by remember { mutableStateOf(0L) }
+    val send = { code: String ->
+        val now = System.currentTimeMillis()
+        val gap = if (code.startsWith(IMAGE_PREFIX)) 3000 else 700 // no spamming
+        if (now - lastSent > gap) {
+            lastSent = now
+            onReact(code)
+        }
+        open = false
+    }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val isVideo = context.contentResolver.getType(uri)?.startsWith("video/") == true
+            if (isVideo) Toast.makeText(context, "Turning the video into a GIF…", Toast.LENGTH_SHORT).show()
+            val result = withContext(Dispatchers.IO) { store.add(context, uri) }
+            when (result) {
+                is StickerStore.Added.Saved -> mine = store.list()
+                is StickerStore.Added.Rejected -> Toast.makeText(context, result.reason, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    toRemove?.let { file ->
+        AlertDialog(
+            onDismissRequest = { toRemove = null },
+            title = { Text("Remove this sticker?") },
+            text = { Text("It will be deleted from this phone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.delete(file)
+                    mine = store.list()
+                    toRemove = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Cancel") } },
+        )
+    }
     Column(modifier, horizontalAlignment = Alignment.End) {
         AnimatedVisibility(
             visible = open,
@@ -698,29 +865,98 @@ private fun ReactionPicker(onReact: (String) -> Unit, modifier: Modifier) {
             Column(
                 Modifier
                     .padding(bottom = 6.dp)
+                    .width(268.dp)
                     .shadow(8.dp, RoundedCornerShape(18.dp))
                     .background(Color.White, RoundedCornerShape(18.dp))
                     .padding(6.dp),
             ) {
-                for (row in REACTION_EMOJIS.chunked(5)) {
-                    Row {
-                        for (e in row) {
-                            Text(
-                                e,
-                                fontSize = 26.sp,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable(onClickLabel = "Send $e") {
-                                        val now = System.currentTimeMillis()
-                                        if (now - lastSent > 700) { // no spamming
-                                            lastSent = now
-                                            onReact(e)
-                                        }
-                                        open = false
-                                    }
-                                    .padding(6.dp),
-                            )
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((index, label) in listOf("😊 Emoji", "🎞 GIFs", "⭐ Mine").withIndex()) {
+                        Text(
+                            label,
+                            color = if (tab == index) Color.Black else Color(0xFF666666),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (tab == index) ReceivedGold else Color(0xFFEEEEEE))
+                                .clickable { tab = index }
+                                .padding(vertical = 6.dp),
+                        )
+                    }
+                }
+                when (tab) {
+                    0 -> for (row in REACTION_EMOJIS.chunked(5)) {
+                        Row {
+                            for (e in row) {
+                                Text(
+                                    e,
+                                    fontSize = 26.sp,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable(onClickLabel = "Send $e") { send(e) }
+                                        .padding(6.dp),
+                                )
+                            }
                         }
+                    }
+                    1 -> for (row in STICKERS.chunked(3)) {
+                        Row {
+                            for (st in row) {
+                                Column(
+                                    Modifier
+                                        .width(84.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(onClickLabel = "Send ${st.caption}") { send(st.code) }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(st.emoji, fontSize = 30.sp)
+                                    Text(st.caption, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    else -> Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                        val tiles: List<File?> = listOf<File?>(null) + mine
+                        for (row in tiles.chunked(3)) {
+                            Row {
+                                for (file in row) {
+                                    if (file == null) {
+                                        Box(
+                                            Modifier
+                                                .padding(2.dp)
+                                                .size(80.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFFEEEEEE))
+                                                .clickable(onClickLabel = "Add a sticker from this phone") { chooser.launch(arrayOf("image/gif", "image/png", "image/jpeg", "image/webp", "video/*")) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("＋", fontSize = 28.sp, color = Color(0xFF444444))
+                                                Text("Add", fontSize = 11.sp, color = Color(0xFF444444), fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    } else {
+                                        StickerThumb(
+                                            file,
+                                            onSend = { store.read(file)?.let { send(imageReactionCode(it)) } },
+                                            onRemove = { toRemove = file },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            if (mine.isEmpty()) "Add GIFs or pictures from your files (Downloads, Gallery…, videos too), then send them to the table."
+                            else "Tap to send · long-press to remove",
+                            color = Color(0xFF666666),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(6.dp),
+                        )
                     }
                 }
             }
@@ -735,6 +971,29 @@ private fun ReactionPicker(onReact: (String) -> Unit, modifier: Modifier) {
         ) {
             Text(if (open) "✕" else "😊", fontSize = if (open) 18.sp else 22.sp, color = Color.White)
         }
+    }
+}
+
+/** A saved sticker in the tray (still preview; the table plays it). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StickerThumb(file: File, onSend: () -> Unit, onRemove: () -> Unit) {
+    val bitmap = remember(file) {
+        runCatching {
+            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+        }.getOrNull()
+    }
+    Box(
+        Modifier
+            .padding(2.dp)
+            .size(80.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF4F4F4))
+            .combinedClickable(onClick = onSend, onLongClick = onRemove),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) Image(bitmap, contentDescription = "Saved sticker", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Text("🖼", fontSize = 28.sp)
     }
 }
 
