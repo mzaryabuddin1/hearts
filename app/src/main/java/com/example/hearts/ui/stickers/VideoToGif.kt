@@ -43,7 +43,7 @@ object VideoToGif {
         var w = 0
         var h = 0
         for (i in 0 until count) {
-            val frame = r.getFrameAtTime(i * 1_000_000L / a.fps, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+            val frame = r.getFrameAtTime(i * 1_000_000L / a.fps, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
             if (w == 0) {
                 w = a.width
                 h = (frame.height * a.width / frame.width.toFloat()).toInt().coerceAtLeast(2)
