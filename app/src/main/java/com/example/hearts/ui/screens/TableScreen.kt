@@ -538,7 +538,7 @@ private fun TableArea(ui: GameUiState, onReact: (String) -> Unit, onClaim: () ->
                 val raw = if (r.seat == HUMAN_SEAT) Offset(px(84f), h - px(10f)) else seatPoint(r.seat)
                 if (r.emoji.startsWith(IMAGE_PREFIX)) {
                     // Pictures sit in an empty top corner (on the sender's side) so they never cover the cards.
-                    val from = Offset(if (raw.x < w / 2f) px(82f) else w - px(82f), px(76f))
+                    val from = Offset(if (raw.x < w / 2f) px(82f) else w - px(82f), px(112f))
                     ImageStickerBubble(r.emoji, Modifier.centredAt { from })
                 } else if (sticker != null) {
                     // Big stickers stay fully on screen, whichever seat they come from.
@@ -693,7 +693,15 @@ private fun ImageStickerBubble(code: String, modifier: Modifier) {
             .border(2.dp, ReceivedGold, frame)
             .padding(6.dp),
     ) {
-        AnimatedImage(bytes, Modifier.size(width = 140.dp, height = 100.dp).clip(RoundedCornerShape(10.dp)))
+        // Frame follows the picture's shape: wide GIFs stay wide, tall phone videos get a taller frame.
+        val ratio = remember(bytes) {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            if (o.outWidth > 0 && o.outHeight > 0) o.outWidth.toFloat() / o.outHeight else 1.4f
+        }
+        val boxW = minOf(150f, 200f * ratio).coerceAtLeast(60f)
+        val boxH = (boxW / ratio).coerceAtMost(200f)
+        AnimatedImage(bytes, Modifier.size(width = boxW.dp, height = boxH.dp).clip(RoundedCornerShape(10.dp)))
     }
 }
 
